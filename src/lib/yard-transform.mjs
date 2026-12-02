@@ -142,7 +142,11 @@ export function namedRowsFromCoords(rows, live) {
   const off = [], held = [];
   const out = rows.map(r => {
     const at = tmToYard(r.tmx, r.tmy);
-    let berth = at && berthOfPos(at);
+    // ★대기열은 선석이 아니다. 슬롯 표에 같이 들어 있어 `berthOfPos` 가 돌려주지만, 그건
+    //  이름만 알던 때 배를 잠깐 세워 두던 화면 구석이다. 그 근처 바다에 **실제로** 떠 있는
+    //  배를 「대기」라고 부르면 공정관리비서에 배송지가 「대기」로 나간다(11월에 그랬다).
+    const named = (id) => (id === 'waiting' ? null : id);
+    let berth = at && named(berthOfPos(at));
     // ★아는 선석 근처가 아니어도 **자리는 넘긴다**(2026-11-13). 예전에는 여기서 좌표를 버려
     //  그 배가 영영 옛 자리에 남았다. 모르는 것은 선석 **이름**이지 자리가 아니다 —
     //  이름은 비워 두고(지어내지 않는다) 실제 자리에 놓는 것은 planByCoords 가 한다.
@@ -155,7 +159,7 @@ export function namedRowsFromCoords(rows, live) {
     //  그래서 새 선석이 지금 선석보다 확실히(허용 잔차만큼) 가까울 때만 이름을 바꾼다.
     //  진짜로 도크를 옮긴 배는 두 도크 거리 차가 그보다 훨씬 커서 그대로 잡힌다.
     const cur = live.get(r.hull);
-    const curBerth = cur ? berthOfPos(cur) : null;
+    const curBerth = cur ? named(berthOfPos(cur)) : null;
     if (curBerth && curBerth !== berth &&
         berthDist(at, curBerth) <= berthDist(at, berth) + MAX_RESIDUAL) {
       held.push(`${r.hull}(${BERTH_LABEL[berth]}→${BERTH_LABEL[curBerth]})`);
