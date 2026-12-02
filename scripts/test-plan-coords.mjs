@@ -157,6 +157,33 @@ console.log('\n[8] 아는 선석 밖 · 지도 밖');
      '지도 밖 좌표 → 해석 실패로 보고, 옮기지 않는다');
 }
 
+console.log('\n[8b] ★지도 가장자리를 조금 벗어난 배는 끝에 붙여 그린다 (2026-12-02 8206)');
+{
+  // 실제 좌표: 2돌핀 남쪽 바다 (79.9, 867.5), 가로로 누움 — 그림 아래 끝(840)에서 27.5px 밖.
+  // 예전 코드는 「지도 밖」으로 보고만 하고 안 옮겨서, 8206 이 2주 전 자리(플로팅)에 남아 있었다.
+  const seen = [...fx.seen.filter(s => s.hull !== '8206'), { hull: '8206', x: 79.9, y: 867.5, angle: 0 }];
+  const edge = collect(seen, live1);
+  const m = edge.plan.moves.find(x => x.hull === '8206');
+  ok(m && m.to.x === 80 && m.to.y === 827, `8206 → 그림 아래 끝 안쪽 (${m?.to.x},${m?.to.y}) — 선체 반 폭(13px)만큼 들여서`);
+  ok(m && m.berth == null && !edge.plan.unknown.some(u => u.hull === '8206'), '선석 이름은 비운다 · 해석 실패로 치지 않는다');
+  const next = collect(seen, apply(edge.plan, live1)).plan;
+  ok(next.skips.some(s => s.hull === '8206') && !next.moves.some(x => x.hull === '8206'), '다음 수집부터는 그대로 (이력에 헛줄 없음)');
+  // 세로로 선 배는 길이 방향이 y 다 — 반 길이(65px)만큼 들여야 선체가 그림 밖으로 안 나간다.
+  const vert = collect([...fx.seen.filter(s => s.hull !== '8206'), { hull: '8206', x: 900, y: 860, angle: -90 }], live1).plan;
+  ok(vert.moves.find(x => x.hull === '8206')?.to.y === 775, '세로로 선 배는 반 길이만큼 들인다 (y 775)');
+  // 그림 안의 자리는 건드리지 않는다 — 가장자리에 가깝다는 이유로 당기지 않는다.
+  const inside = collect([...fx.seen.filter(s => s.hull !== '8206'), { hull: '8206', x: 40, y: 836, angle: 0 }], live1).plan;
+  const mi = inside.moves.find(x => x.hull === '8206');
+  ok(mi && mi.to.x === 40 && mi.to.y === 836, '그림 안이면 그 자리 그대로');
+  // 선체 길이(130px)보다 멀리 벗어난 배는 붙여 그리지 않는다 — 「바로 여기 있다」는 거짓말이 된다.
+  const far = collect([...fx.seen.filter(s => s.hull !== '8206'), { hull: '8206', x: 80, y: 1000, angle: 0 }], live1).plan;
+  ok(far.unknown.some(u => u.hull === '8206') && !far.moves.some(x => x.hull === '8206'), '160px 밖이면 예전처럼 보고만 한다');
+  // ★대기열 슬롯 근처 바다에 실제로 떠 있어도 「대기」라고 부르지 않는다.
+  const near = collect([...fx.seen.filter(s => s.hull !== '8206'), { hull: '8206', x: 62, y: 785, angle: 0 }], live1);
+  ok(near.named.rows.find(r => r.hull === '8206').loc === '' && near.plan.moves.find(x => x.hull === '8206')?.berth == null,
+     '대기열 자리 옆에 떠 있는 배의 선석 이름은 「대기」가 아니라 빈칸');
+}
+
 console.log('\n[9] 손으로 놓은 배(확인 시각 없음)는 그대로 두고, 그 위에 겹쳐 놓지도 않는다');
 {
   const live = new Map([['9001', { x: 966, y: 640, r: 0 }]]);          // 관리자가 놓음 — syncedAt 없음

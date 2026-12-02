@@ -378,6 +378,30 @@ const YARD = { w: 1380, h: 840 };
  */
 const HULL_W = 26;
 
+/** 선체 길이(App.tsx 마커 `h-[130px]`). */
+const HULL_L = 130;
+
+/**
+ * 지도 그림을 **조금** 벗어난 자리를 그림 안으로 당긴다. 멀리 벗어났으면 null — 그릴 데가 없다.
+ *
+ * ★2026-12-02 실제로 있었다: 8206 이 2돌핀 남쪽 바다 (80, 868) — 그림 아래 끝(840)에서 28px 밖.
+ *  「지도 밖」이라며 안 옮겼더니 **2주 전 자리(플로팅)에 그대로** 그려져 있었다. 바로 옆 바다에
+ *  떠 있는 배를 옛 자리에 두는 것도, 없는 배로 치는 것도 틀리다 → 가장자리에 붙여 그린다.
+ * ★「조금」은 선체 길이 하나(130px)까지다. 그보다 멀리 있는 배를 가장자리에 붙이면
+ *  「바로 여기 있다」는 거짓말이 된다 — 그런 배는 예전처럼 옮기지 않고 보고한다.
+ * ★선체가 그림 밖으로 삐져나가지 않게, 누운 방향에 맞춰 반 길이·반 폭만큼 안쪽에 놓는다.
+ *  그림 안에 있는 자리는 한 픽셀도 건드리지 않는다.
+ */
+function intoYard(at, axisR) {
+  if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
+  const out = Math.max(-at.x, at.x - YARD.w, -at.y, at.y - YARD.h);   // 그림 밖으로 나간 거리
+  if (out <= 0) return at;
+  if (out > HULL_L) return null;
+  const hx = axisR === 90 ? HULL_L / 2 : HULL_W / 2;                    // 가로로 누운 배는 x 쪽이 길다
+  const hy = axisR === 0 ? HULL_L / 2 : HULL_W / 2;
+  return { x: Math.min(Math.max(at.x, hx), YARD.w - hx), y: Math.min(Math.max(at.y, hy), YARD.h - hy) };
+}
+
 /** 옆으로 비켜 설 수 있는 한계 — 선체 폭 둘(세 척이 나란히 붙은 경우까지). */
 const STEP_ASIDE_MAX = HULL_W * 2;
 
@@ -446,15 +470,15 @@ export function planByCoords(rows, live) {
 
   const keep = [], go = [];
   for (const row of rows) {
-    const cur = live.get(row.hull), at = row.at;
-    const onMap = at && at.x >= 0 && at.x <= YARD.w && at.y >= 0 && at.y <= YARD.h;
-    if (!onMap) {
+    const cur = live.get(row.hull);
+    const at = intoYard(row.at, row.axisR);      // 가장자리를 조금 벗어났으면 그림 안으로
+    if (!at) {
       // 그릴 자리가 없다 — 추측하지 않고 보고한다. 지금 자리에는 그대로 보이므로 장애물이다.
-      unknown.push({ ...row, loc: at ? '지도 밖' : '좌표 없음' });
+      unknown.push({ ...row, loc: row.at ? '지도 밖' : '좌표 없음' });
       if (cur) placed.push({ x: cur.x, y: cur.y, r: cur.r ?? 0 });
       continue;
     }
-    const c = { ...row, berth: berthFromLoc(row.loc), cur,
+    const c = { ...row, at, berth: berthFromLoc(row.loc), cur,
                 off: cur ? Math.hypot(cur.x - at.x, cur.y - at.y) : Infinity };
     (c.off <= SAME_SPOT_PX ? keep : go).push(c);
   }
